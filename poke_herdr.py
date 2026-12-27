@@ -10,8 +10,9 @@ from PIL import Image, ImageDraw
 
 import fakemon
 
-# An optional local sprite bank; without one, every sprite comes from fakemon.py.
-BANK = Path(os.environ.get("HERDR_PLUGIN_CONFIG_DIR", "/nonexistent")) / "bank"
+# Sprites come from the user's PNG folder, then an optional local sprite bank, then fakemon.py.
+CONFIG = Path(os.environ.get("HERDR_PLUGIN_CONFIG_DIR", "/nonexistent"))
+SPRITES, BANK = CONFIG / "sprites", CONFIG / "bank"
 HAS_BANK = (BANK / "bank.db").exists()
 CLAUDE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 HERDR = os.environ.get("HERDR_BIN_PATH", "herdr")
@@ -19,6 +20,33 @@ FPS = 8
 MIN_SCENE = 14  # text rows; two pixels each
 
 # ---------- sprites ----------
+
+SIZES = {"species": (6, 32, 32), "trainers": (9, 16, 32), "berries": (1, 16, 32),  # frames, width, height
+         "ball.png": (1, 16, 16), "sign.png": (1, 16, 16)}
+PROPS = {"objgfx/misc/item-ball": "ball.png", "objgfx/misc/wooden-sign": "sign.png"}
+skipped = []  # custom files that can't be used, reported at the bottom of the pane
+
+def strip(path, count, w, h):
+    im = Image.open(path).convert("RGBA")
+    if im.size != (count * w, h):
+        raise ValueError(f"is {im.width}x{im.height}, needs {count * w}x{h}")
+    cut = [im.crop((x, 0, x + w, h)) for x in range(0, im.width, w)]
+    if not all(f.getbbox() for f in cut):
+        raise ValueError("has an empty frame")
+    return cut
+
+@lru_cache(None)
+def custom(kind):
+    """Usable PNGs of one kind from the user's folder. An empty result means: use the built-in ones."""
+    good = []
+    for path in [SPRITES / kind] if kind.endswith(".png") else sorted((SPRITES / kind).glob("*.png")):
+        if path.exists():
+            try:
+                strip(path, *SIZES[kind])
+                good.append(str(path))
+            except (OSError, ValueError, Image.DecompressionBombError) as e:
+                skipped.append(clean(f"{path.name} {e}", 80))
+    return good
 
 @lru_cache(None)
 def db():
@@ -34,6 +62,14 @@ def keys(pattern, layout, h):
 @lru_cache(256)
 def frames(key, shiny=False):
     """Every frame of a sprite, transparent, facing the way the sheet draws it (left, for side views)."""
+    if key in PROPS and custom(PROPS[key]):
+        key = custom(PROPS[key])[0]
+    if key.endswith(".png"):
+        path = Path(key)
+        cut = strip(path, *SIZES[path.name if path.name in SIZES and path.parent == SPRITES else path.parent.name])
+        if shiny:  # rotate the colour channels
+            cut = [Image.merge("RGBA", (b, r, g, a)) for r, g, b, a in (f.split() for f in cut)]
+        return cut * 6 if path.parent.name == "berries" else cut
     if not HAS_BANK:
         return fakemon.frames(key, shiny)
     import tomllib  # Python 3.11+, only needed to read a bank
@@ -60,16 +96,16 @@ def frame(key, i, flip=False, shiny=False):
 SKIP = re.compile(r"unused|bike|mauville|receptionist|tv-host|swimm|cycling|-item|old-woman")
 
 def trainers():
-    return fakemon.TRAINERS if not HAS_BANK else [k for k in keys("objgfx/npc/*", "npc-9", 32) if not SKIP.search(k)]
+    return custom("trainers") or (fakemon.TRAINERS if not HAS_BANK else [k for k in keys("objgfx/npc/*", "npc-9", 32) if not SKIP.search(k)])
 
 def species():
-    return fakemon.SPECIES if not HAS_BANK else keys("objgfx/species/*", "sheet-6", 32)
+    return custom("species") or (fakemon.SPECIES if not HAS_BANK else keys("objgfx/species/*", "sheet-6", 32))
 
 def berries():
-    return fakemon.BERRIES if not HAS_BANK else keys("objgfx/berry-trees/*", "sheet-6", 32)
+    return custom("berries") or (fakemon.BERRIES if not HAS_BANK else keys("objgfx/berry-trees/*", "sheet-6", 32))
 
 def title_case(key):
-    return key.split("/")[-1].replace("-", " ").upper()
+    return clean(key.split("/")[-1].removesuffix(".png").replace("-", " ").upper(), 24)
 
 # ---------- procedural route ----------
 
@@ -457,6 +493,8 @@ def agent_list():
 def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
     signal.signal(signal.SIGHUP, lambda *_: sys.exit())
+    for kind in SIZES:
+        custom(kind)  # find unusable files now, so they are reported from the first frame
     party, scroll, shown, size, next_poll, last = {}, 0, [], None, 0, time.monotonic()
     saved = termios.tcgetattr(0)
     try:
@@ -483,15 +521,17 @@ def main():
             fits = max(1, min(len(party), h // (MIN_SCENE + 2)))
             scroll = max(0, min(scroll, len(party) - fits))
             hidden = len(party) - fits
-            body = h - (hidden > 0)
+            footer = [f"{hidden} more on the road. Up/down to scroll, q to quit."] if hidden > 0 else []
+            if skipped:
+                footer.append(f"Skipped {len(skipped)} custom sprite(s): {'; '.join(skipped)}")
+            body = h - len(footer)
             lines = []
             busy_first = sorted(party.values(), key=lambda t: {"blocked": 0, "working": 1}.get(t.status, 2))
             for i, t in enumerate(busy_first[scroll:scroll + fits]):
                 lines += lane(t, w, body // fits + (i < body % fits), now)
             if not party:
                 lines = [fit([(DIM, "No trainers on the road yet. Start an agent in Herdr.")], w)]
-            if hidden > 0:
-                lines.append(fit([(DIM, f"{hidden} more on the road. Up/down to scroll, q to quit.")], w))
+            lines += [fit([(DIM, text)], w) for text in footer]
             lines += ["\x1b[0m\x1b[K"] * (h - len(lines))
             changed = [f"\x1b[{i + 1};1H{l}" for i, l in enumerate(lines) if i >= len(shown) or shown[i] != l]
             sys.stdout.write("\x1b[?2026h" + "".join(changed) + "\x1b[?2026l")

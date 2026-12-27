@@ -1,5 +1,6 @@
 """Original sprites, drawn from a seed. Frame order and facing match poke_herdr.frames()."""
-import colorsys, random
+import colorsys, random, sys
+from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw
 
@@ -198,3 +199,26 @@ def frames(key, shiny=False):
     if key in BERRIES:
         return [_berry(key)] * 6
     return [{"objgfx/misc/item-ball": _orb, "objgfx/misc/wooden-sign": _sign}[key]()]
+
+def export(folder):
+    """Write every built-in sprite as PNG strips, in the layout the plugin's sprites folder uses."""
+    def save(cut, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists():
+            sys.exit(f"{path} already exists; choose an empty folder")
+        strip = Image.new("RGBA", (sum(f.width for f in cut), cut[0].height))
+        for i, f in enumerate(cut):
+            strip.paste(f, (i * f.width, 0))
+        strip.save(path)
+    for kind, keys in (("species", SPECIES), ("trainers", TRAINERS)):
+        for key in keys:
+            save(frames(key), Path(folder) / kind / f"{key.split('/')[-1]}.png")
+    for key in BERRIES:
+        save([_berry(key)], Path(folder) / "berries" / f"{key.split('/')[-1]}.png")
+    save([_orb()], Path(folder) / "ball.png")
+    save([_sign()], Path(folder) / "sign.png")
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: fakemon.py FOLDER")
+    export(sys.argv[1])

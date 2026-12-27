@@ -39,7 +39,43 @@ To watch below your work instead of in a tab:
 
 Up/down scrolls, `q` quits. `theme.toml` has matching colours for Herdr itself, to merge into the same config.
 
-## What it reads
+## Use your own sprites
+
+Put PNG files in a `sprites` folder inside the plugin's config folder, which this prints:
+
+    herdr plugin config-dir river.poke-herdr
+
+Anything you leave out keeps its built-in sprites, so you can replace only the monsters, for example.
+
+| Path in `sprites/` | Image size | Frames, left to right |
+|---|---|---|
+| `species/<name>.png` | 192x32 | six of 32x32: front 1, front 2, back 1, back 2, side 1, side 2 |
+| `trainers/<name>.png` | 144x32 | nine of 16x32: front, back, side, front step 1, front step 2, back step 1, back step 2, side step 1, side step 2 |
+| `berries/<name>.png` | 16x32 | one |
+| `ball.png` | 16x16 | one |
+| `sign.png` | 16x16 | one |
+
+- Side views face **left**. The plugin mirrors them when needed.
+- Use a transparent background, and leave no frame empty. Back views aren't shown yet, but must be there.
+- The file name becomes the name on screen: `moss-golem.png` is "MOSS GOLEM".
+- Shiny monsters are recoloured automatically.
+
+The easiest start is to export the built-in set and draw over it. From a clone, after the
+[development](#development) setup:
+
+    .venv/bin/python fakemon.py ~/poke-sets/mine
+
+To keep several sets, give each its own folder and link the one you want:
+
+    ln -sfn ~/poke-sets/mine "$(herdr plugin config-dir river.poke-herdr)/sprites"
+
+Quit the pane with `q` and open it again to load changes. Files that can't be used are skipped, and the bottom
+line of the pane says why. To go back to the built-in sprites, remove the link. If `sprites` is already a real
+folder, move it away before linking.
+
+Changing the set also changes which trainer and partner each agent gets. If you share a set, make sure you
+have the right to share its art.
+
 
 - `herdr agent list`, for agent names, status and terminal titles.
 - Claude Code's local transcripts (`~/.claude/projects`), for tool calls and their results.
