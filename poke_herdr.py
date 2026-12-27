@@ -70,12 +70,13 @@ def frames(key, shiny=False):
         if shiny:  # rotate the colour channels
             cut = [Image.merge("RGBA", (b, r, g, a)) for r, g, b, a in (f.split() for f in cut)]
         return cut * 6 if path.parent.name == "berries" else cut
-    if not HAS_BANK:
-        return fakemon.frames(key, shiny)
-    import tomllib  # Python 3.11+, only needed to read a bank
-    ident, w = db().execute(
+    row = HAS_BANK and not key.startswith("fakemon/") and db().execute(
         "SELECT id, w FROM asset WHERE key=? AND family='gen3' AND permission='granted' "
         "AND variant_json='{}' ORDER BY layout IN ('npc-9', 'sheet-6') DESC, id LIMIT 1", (key,)).fetchone()
+    if not row:
+        return fakemon.frames(key, shiny)
+    import tomllib  # Python 3.11+, only needed to read a bank
+    ident, w = row
     blobs = tomllib.loads((BANK / "assets" / ident / "asset.toml").read_text())["blobs"]
     blob = lambda name: BANK / "blobs" / blobs[name][:2] / blobs[name]
     sheet = Image.open(blob("sheet"))
@@ -96,13 +97,13 @@ def frame(key, i, flip=False, shiny=False):
 SKIP = re.compile(r"unused|bike|mauville|receptionist|tv-host|swimm|cycling|-item|old-woman")
 
 def trainers():
-    return custom("trainers") or (fakemon.TRAINERS if not HAS_BANK else [k for k in keys("objgfx/npc/*", "npc-9", 32) if not SKIP.search(k)])
+    return custom("trainers") or HAS_BANK and [k for k in keys("objgfx/npc/*", "npc-9", 32) if not SKIP.search(k)] or fakemon.TRAINERS
 
 def species():
-    return custom("species") or (fakemon.SPECIES if not HAS_BANK else keys("objgfx/species/*", "sheet-6", 32))
+    return custom("species") or HAS_BANK and keys("objgfx/species/*", "sheet-6", 32) or fakemon.SPECIES
 
 def berries():
-    return custom("berries") or (fakemon.BERRIES if not HAS_BANK else keys("objgfx/berry-trees/*", "sheet-6", 32))
+    return custom("berries") or HAS_BANK and keys("objgfx/berry-trees/*", "sheet-6", 32) or fakemon.BERRIES
 
 def title_case(key):
     return clean(key.split("/")[-1].removesuffix(".png").replace("-", " ").upper(), 24)

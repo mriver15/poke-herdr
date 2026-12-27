@@ -77,6 +77,62 @@ Changing the set also changes which trainer and partner each agent gets. If you 
 have the right to share its art.
 
 
+## Use a sprite bank
+
+If you already keep a local bank of sprites from your own legally made game backups, the plugin can read it
+directly. No bank or game art comes with this repo, and it can't extract any for you. Keep yours on your
+own machine.
+
+Switch to your bank:
+
+    ln -sfn /path/to/your/bank "$(herdr plugin config-dir river.poke-herdr)/bank"
+
+Switch back to the built-in sprites:
+
+    unlink "$(herdr plugin config-dir river.poke-herdr)/bank"
+
+Both only touch the link, never the bank, which is opened read-only. Quit the pane with `q` and open it again
+after switching. A `sprites` folder wins over a bank, so unlink that too if you have one. Kinds of sprite the
+bank lacks fall back to the built-in ones. Reading a bank needs Python 3.11 or newer.
+
+### Bank layout
+
+    bank/
+      bank.db                     SQLite index
+      assets/<id>/asset.toml      which files belong to an asset
+      blobs/<ab>/<abcdef...>.png  the files, foldered by the first two characters of their name
+
+`bank.db` needs an `asset` table. The plugin uses these columns, and only rows where `family` is `gen3`,
+`permission` is `granted` and `variant_json` is `{}`:
+
+    CREATE TABLE asset(id TEXT PRIMARY KEY, key TEXT, w INTEGER, h INTEGER, layout TEXT,
+                       family TEXT, permission TEXT, variant_json TEXT);
+
+`w` and `h` are the size of one frame. These are the keys it looks for:
+
+| `key` | `layout` | Frame size | Used for |
+|---|---|---|---|
+| `objgfx/species/<name>` | `sheet-6` | 32x32 | wild monsters and partners |
+| `objgfx/npc/<name>` | `npc-9` | 16x32 | trainers |
+| `objgfx/berry-trees/<name>` | `sheet-6` | 16x32 | berry trees; the fifth frame is shown |
+| `objgfx/misc/item-ball` | any | 16x16 | the ball |
+| `objgfx/misc/wooden-sign` | any | 16x16 | signposts |
+
+Each `asset.toml` names its files:
+
+    [blobs]
+    sheet = "abcdef....png"
+    pal_shiny = "123456....pal"   # optional, JASC-PAL
+
+Sheets are palette PNGs with the frames in one row, and palette colour 0 is treated as transparent. Species
+and trainer frames go in the same order as in the [PNG table](#use-your-own-sprites), also facing left.
+
+To check that the species and trainers in a linked bank load, run this from a clone:
+
+    HERDR_PLUGIN_CONFIG_DIR="$(herdr plugin config-dir river.poke-herdr)" .venv/bin/python test_poke_herdr.py
+
+## What it reads
+
 - `herdr agent list`, for agent names, status and terminal titles.
 - Claude Code's local transcripts (`~/.claude/projects`), for tool calls and their results.
 
