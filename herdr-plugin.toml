@@ -1,0 +1,24 @@
+id = "river.poke-herdr"
+name = "Poke Herdr"
+version = "0.1.0"
+min_herdr_version = "0.9.0"
+description = "Watch your agents as monster trainers on procedurally generated routes"
+platforms = ["macos", "linux"]
+
+[[build]]
+command = ["python3", "-m", "venv", ".venv"]
+
+[[build]]
+command = [".venv/bin/python", "-m", "pip", "install", "--quiet", "-r", "requirements.txt"]
+
+[[actions]]
+id = "open"
+title = "Watch the adventure"
+contexts = ["workspace"]
+command = ["sh", "-c", "exec \"$HERDR_BIN_PATH\" plugin pane open --plugin river.poke-herdr --entrypoint adventure --focus"]
+
+[[panes]]
+id = "adventure"
+title = "Adventure"
+placement = "tab"
+command = ["sh", "-c", "exec .venv/bin/python poke_herdr.py"]

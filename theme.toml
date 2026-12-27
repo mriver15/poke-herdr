@@ -1,0 +1,24 @@
+# Handheld-inspired colours. Merge into ~/.config/herdr/config.toml, then: herdr server reload-config
+[theme]
+name = "catppuccin"
+
+[theme.custom]
+accent = "#f8d048"
+panel_bg = "#182030"
+sidebar_bg = "#101828"
+active_row_bg = "#283850"
+selection_bg = "#385078"
+surface0 = "#202c40"
+surface1 = "#30405c"
+surface_dim = "#141c2c"
+overlay0 = "#68789a"
+overlay1 = "#8898b8"
+text = "#f0f0f0"
+subtext0 = "#b8c4d8"
+red = "#f06058"
+green = "#78d070"
+yellow = "#f8d048"
+blue = "#78b0f8"
+teal = "#68c8c0"
+mauve = "#b088e0"
+peach = "#f89850"
